@@ -1,0 +1,13 @@
+{
+  "name": "appium-tests",
+  "version": "1.0.0",
+  "description": "Appium UiAutomator2 E2E tests for Internship Finder Android app",
+  "main": "tests/login-tests.js",
+  "scripts": {
+    "test": "mocha tests/login-tests.js --timeout 60000"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2",
+    "webdriverio": "^8.27.1"
+  }
+}

@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="100dp"
+    android:viewportWidth="400"
+    android:viewportHeight="100">
+    <!-- Mon -->
+    <path android:fillColor="@color/stop_red" android:pathData="M40,80 h20 v-40 h-20 z" />
+    <!-- Tue -->
+    <path android:fillColor="@color/stop_red" android:pathData="M90,80 h20 v-50 h-20 z" />
+    <!-- Wed -->
+    <path android:fillColor="@color/stop_red" android:pathData="M140,80 h20 v-45 h-20 z" />
+    <!-- Thu -->
+    <path android:fillColor="@color/stop_red" android:pathData="M190,80 h20 v-55 h-20 z" />
+    <!-- Fri -->
+    <path android:fillColor="@color/stop_red" android:pathData="M240,80 h20 v-30 h-20 z" />
+    <!-- Sat -->
+    <path android:fillColor="@color/stop_red" android:pathData="M290,80 h20 v-48 h-20 z" />
+    <!-- Sun -->
+    <path android:fillColor="@color/stop_red" android:pathData="M340,80 h20 v-52 h-20 z" />
+</vector>

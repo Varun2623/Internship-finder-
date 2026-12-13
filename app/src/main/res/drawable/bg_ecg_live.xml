@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="120dp"
+    android:viewportWidth="400"
+    android:viewportHeight="120">
+    <path
+        android:pathData="M0,60 L40,60 L50,20 L60,100 L70,60 L110,60 L120,20 L130,100 L140,60 L180,60 L190,20 L200,100 L210,60 L250,60 L260,20 L270,100 L280,60 L320,60 L330,20 L340,100 L350,60 L400,60"
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

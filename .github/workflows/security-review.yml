@@ -1,0 +1,108 @@
+name: Security Review & DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Optional live API base URL for non-destructive DAST checks'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  security-assessment:
+    name: SAST, SCA, Secrets & API Security Review
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Backend & App Technology Stack
+        id: detect
+        run: |
+          chmod +x security-tests/scripts/detect-stack.sh
+          ./security-tests/scripts/detect-stack.sh
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Semgrep SAST Scan
+        uses: semgrep/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: >-
+            p/default
+            p/owasp-top-ten
+            p/secrets
+            p/kotlin
+            p/javascript
+        env:
+          SEMGREP_TIMEOUT: 60
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy Filesystem Vulnerability Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          output: 'Vulnerability Test Results/trivy-report.txt'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+
+      - name: Run GitHub Dependency Review (Pull Requests)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+        with:
+          fail-on-severity: critical
+
+      - name: Run Non-Destructive API Security Checks (DAST)
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || '' }}
+        run: |
+          chmod +x security-tests/scripts/api-security-check.sh
+          ./security-tests/scripts/api-security-check.sh
+
+      - name: Generate Security Reports & Excel Workbooks
+        id: report
+        run: |
+          node security-tests/scripts/generate-reports.js
+
+      - name: Upload Security Assessment Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-assessment-reports
+          path: Vulnerability Test Results/
+          retention-days: 30
+
+      - name: Publish GitHub Action Summary
+        if: always()
+        run: |
+          echo "### Detected Stack: \`${{ steps.detect.outputs.stack }}\`" >> "$GITHUB_STEP_SUMMARY"
+          cat "Vulnerability Test Results/executive-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate Pipeline on Critical Vulnerabilities Only
+        if: steps.report.outputs.critical_count != '0'
+        run: |
+          echo "::error::Failing build because ${{ steps.report.outputs.critical_count }} Critical vulnerability finding(s) were detected."
+          exit 1

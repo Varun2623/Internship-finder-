@@ -1,0 +1,257 @@
+name: All 4 Tests & Excel Reports Pipeline
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+  workflow_dispatch:
+    inputs:
+      load_duration_sec:
+        description: 'Baseline load test duration in seconds (default 60)'
+        required: false
+        default: '60'
+      api_base_url:
+        description: 'Optional live API base URL for non-destructive DAST checks'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. Selenium Web E2E Tests
+  # ------------------------------------------------------------------
+  selenium-e2e:
+    name: 1. Selenium Web E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Selenium test dependencies
+        working-directory: selenium-tests
+        run: npm ci || npm install
+
+      - name: Run Selenium E2E login tests against webapp/
+        working-directory: selenium-tests
+        run: |
+          python3 -m http.server 3000 --directory ../webapp &
+          SERVER_PID=$!
+          sleep 2
+          HEADLESS=true BASE_URL=http://127.0.0.1:3000/index.html npm test
+          TEST_EXIT=$?
+          kill $SERVER_PID || true
+          exit $TEST_EXIT
+
+      - name: Upload Selenium Excel Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-excel-report
+          path: selenium-tests/login-test-cases.xlsx
+          retention-days: 30
+
+  # ------------------------------------------------------------------
+  # 2. Appium Android E2E Tests (Syntax & Package Verification)
+  # ------------------------------------------------------------------
+  appium-e2e:
+    name: 2. Appium Android E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Appium test dependencies & verify suite syntax
+        working-directory: appium-tests
+        run: |
+          npm install
+          node -c tests/login-tests.js
+
+      - name: Run Appium E2E tests (when APPIUM_HOST is configured)
+        if: ${{ vars.APPIUM_HOST != '' }}
+        working-directory: appium-tests
+        env:
+          APPIUM_HOST: ${{ vars.APPIUM_HOST }}
+          APPIUM_PORT: ${{ vars.APPIUM_PORT || '4723' }}
+        run: npm test
+
+      - name: Upload Appium Excel Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-excel-report
+          path: appium-tests/appium-test-cases.xlsx
+          retention-days: 30
+
+  # ------------------------------------------------------------------
+  # 3. Security Assessment (SAST, Secrets, SCA, Non-Destructive DAST)
+  # ------------------------------------------------------------------
+  security-tests:
+    name: 3. Security & Dependency Tests
+    runs-on: ubuntu-latest
+    outputs:
+      critical_count: ${{ steps.report.outputs.critical_count }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Technology Stack
+        id: detect
+        run: |
+          chmod +x security-tests/scripts/detect-stack.sh
+          ./security-tests/scripts/detect-stack.sh
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Semgrep SAST Scan
+        uses: semgrep/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: >-
+            p/default
+            p/owasp-top-ten
+            p/secrets
+            p/kotlin
+            p/javascript
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy Filesystem Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          output: 'Vulnerability Test Results/trivy-report.txt'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+
+      - name: Run Non-Destructive API Security Check (DAST)
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || '' }}
+        run: |
+          chmod +x security-tests/scripts/api-security-check.sh
+          ./security-tests/scripts/api-security-check.sh
+
+      - name: Generate Security Reports & Excel Workbooks
+        id: report
+        run: node security-tests/scripts/generate-reports.js
+
+      - name: Upload Security Excel & Markdown Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-excel-reports
+          path: Vulnerability Test Results/
+          retention-days: 30
+
+  # ------------------------------------------------------------------
+  # 4. Baseline Load Test (100 VUs for 1 Minute)
+  # ------------------------------------------------------------------
+  load-tests:
+    name: 4. Baseline Load Test (100 VUs)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run 100-VU Baseline Load Test
+        env:
+          VUS: '100'
+          DURATION_SEC: ${{ github.event.inputs.load_duration_sec || '60' }}
+        run: node security-tests/load/node-load-test.js
+
+      - name: Upload Load Test Summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-test-report
+          path: Vulnerability Test Results/load-test-summary.md
+          retention-days: 30
+
+  # ------------------------------------------------------------------
+  # 5. Combine All Reports & Publish Master Excel Artifact
+  # ------------------------------------------------------------------
+  combine-all-excel-reports:
+    name: Combine & Upload All Excel Reports
+    needs: [selenium-e2e, appium-e2e, security-tests, load-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download Load & Security Reports from Upstream Jobs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-report*'
+          merge-multiple: true
+          path: downloaded-reports
+
+      - name: Refresh Combined Master Excel Workbook
+        run: |
+          mkdir -p "Vulnerability Test Results"
+          cp -f downloaded-reports/load-test-summary.md "Vulnerability Test Results/load-test-summary.md" 2>/dev/null || true
+          node security-tests/scripts/generate-reports.js
+          node security-tests/scripts/combine-reports.js
+
+      - name: Upload ALL Test Excel Reports (Single Downloadable Bundle)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-test-excel-reports
+          path: |
+            master-test-and-security-report.xlsx
+            selenium-tests/login-test-cases.xlsx
+            appium-tests/appium-test-cases.xlsx
+            Vulnerability Test Results/findings.xlsx
+            Vulnerability Test Results/endpoint-inventory.xlsx
+            Vulnerability Test Results/*.md
+          retention-days: 30
+
+      - name: Publish Workflow Summary
+        if: always()
+        run: |
+          echo "## All 4 Test Suites Completed" >> "$GITHUB_STEP_SUMMARY"
+          cat "Vulnerability Test Results/load-test-summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          cat "Vulnerability Test Results/executive-summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Gate on Critical Security Findings Only
+        if: needs.security-tests.outputs.critical_count != '0'
+        run: |
+          echo "::warning::Critical security findings detected (${{ needs.security-tests.outputs.critical_count }}). Download 'all-test-excel-reports' artifact for details."
+          exit 1
