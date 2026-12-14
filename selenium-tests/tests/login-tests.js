@@ -129,14 +129,14 @@ describe('Web Frontend Login - E2E Selenium Suite', function () {
       assert.strictEqual(await loginBox.isDisplayed(), true, 'Login form should be visible again');
     });
 
-    it('TC-LOGIN-003: should display Demo Student and Demo Admin quick login buttons', async function () {
+    it('TC-LOGIN-003: should display only the Demo Student quick login button', async function () {
       await openLoginScreen(driver);
 
       const demoStudent = await driver.wait(until.elementIsVisible(await driver.findElement(SELECTORS.demoStudentBtn)), CONFIG.timeoutMs);
-      const demoAdmin = await driver.wait(until.elementIsVisible(await driver.findElement(SELECTORS.demoAdminBtn)), CONFIG.timeoutMs);
+      const demoAdmin = await driver.findElements(SELECTORS.demoAdminBtn);
 
       assert.strictEqual(await demoStudent.isDisplayed(), true, 'Demo Student button should be visible');
-      assert.strictEqual(await demoAdmin.isDisplayed(), true, 'Demo Admin button should be visible');
+      assert.strictEqual(demoAdmin.length, 0, 'Demo Admin button should not be exposed');
     });
   });
 
