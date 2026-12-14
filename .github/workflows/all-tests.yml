@@ -37,6 +37,19 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Install ChromeDriver matching Chrome
+        run: |
+          set -e
+          CHROME_VERSION=$(google-chrome --version | awk '{print $3}')
+          CHROME_MAJOR="${CHROME_VERSION%%.*}"
+          DRIVER_VERSION=$(curl -fsSL "https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_${CHROME_MAJOR}")
+          curl -fsSLo /tmp/chromedriver.zip "https://storage.googleapis.com/chrome-for-testing-public/${DRIVER_VERSION}/linux64/chromedriver-linux64.zip"
+          unzip -q /tmp/chromedriver.zip -d /tmp
+          sudo mv /tmp/chromedriver-linux64/chromedriver /usr/local/bin/chromedriver
+          sudo chmod +x /usr/local/bin/chromedriver
+          echo "Chrome ${CHROME_VERSION} / ChromeDriver ${DRIVER_VERSION}"
+          chromedriver --version
+
       - name: Install Selenium test dependencies
         working-directory: selenium-tests
         run: npm ci || npm install
