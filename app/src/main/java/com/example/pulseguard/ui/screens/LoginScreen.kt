@@ -43,8 +43,7 @@ import com.example.pulseguard.viewmodel.AuthViewModel
 fun LoginScreen(
     viewModel: AuthViewModel,
     onNavigateToSignup: () -> Unit,
-    onLoginSuccess: () -> Unit,
-    onAdminLogin: () -> Unit
+    onLoginSuccess: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -255,11 +254,7 @@ fun LoginScreen(
                     Button(
                         onClick = {
                             focusManager.clearFocus()
-                            if (email == "admin@pulseguard.com" && password == "admin123") {
-                                onAdminLogin()
-                            } else {
-                                viewModel.login(email, password)
-                            }
+                            viewModel.login(email, password)
                         },
                         modifier = Modifier
                             .fillMaxWidth()

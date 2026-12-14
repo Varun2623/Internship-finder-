@@ -18,36 +18,6 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const FINDINGS = [
   {
-    id: 'SEC-001',
-    severity: 'Critical',
-    type: 'Hardcoded Credentials & Client-Side Auth Bypass',
-    filePath: 'app/src/main/java/com/example/pulseguard/ui/screens/LoginScreen.kt (L258-L260)',
-    endpoint: 'Client Auth / AdminScreen Navigation',
-    description:
-      'Plaintext admin credentials ("admin@pulseguard.com" / "admin123") are hardcoded directly in Kotlin UI code and grant immediate admin access via onAdminLogin() without server-side verification.',
-    exploitationScenario:
-      'An attacker decompiles the APK with jadx/apktool, extracts the hardcoded credentials, and logs into the Admin Portal with full administrative privileges.',
-    impact:
-      'Complete administrative authentication bypass, unauthorized internship creation/deletion, and exposure of student application data.',
-    fix:
-      'Remove hardcoded admin checks from client code. Authenticate via Firebase Auth / backend IdP and enforce admin privileges using server-verified Firebase Custom Claims and Firestore Security Rules.',
-  },
-  {
-    id: 'SEC-002',
-    severity: 'Critical',
-    type: 'Broken Access Control & Client-Side Trust Assumption',
-    filePath: 'webapp/app.js (L80-L126, L219-L245)',
-    endpoint: 'Web Frontend /localStorage (if_user)',
-    description:
-      'The web frontend grants isAdmin: true solely by checking if the entered email equals "admin@pulseguard.com" or "admin@internshipfinder.com" without password verification or a backend session token, and persists currentUser in localStorage.',
-    exploitationScenario:
-      'Any user can enter the admin email (or set {"isAdmin":true} in localStorage key if_user via DevTools) to unlock the Admin Portal UI and perform privileged actions.',
-    impact:
-      'Trivial vertical privilege escalation to portal administrator without credentials.',
-    fix:
-      'Replace client-side auth simulation with server-side authentication (e.g., Firebase Auth / JWT via HTTPS API) and never trust client-stored role flags for authorization.',
-  },
-  {
     id: 'SEC-003',
     severity: 'High',
     type: 'DOM-Based / Stored Cross-Site Scripting (XSS)',
@@ -230,9 +200,9 @@ const ENDPOINTS = [
     endpoint: 'Web UI: #loginForm (Simulated Auth)',
     method: 'Client JS Event',
     authRequired: 'Public',
-    roles: 'Student, Admin (Email-based)',
+    roles: 'Student',
     filePath: 'webapp/app.js',
-    notes: 'Client-only simulated login storing user in localStorage (if_user).',
+    notes: 'Client-only simulated login without role escalation.',
   },
   {
     endpoint: 'Web UI: #signupForm (Simulated Registration)',
@@ -245,8 +215,8 @@ const ENDPOINTS = [
   {
     endpoint: 'Web UI: #postInternshipForm (Simulated Admin Create)',
     method: 'Client JS Event',
-    authRequired: 'Client-side isAdmin flag only',
-    roles: 'Admin',
+    authRequired: 'Unavailable without server-side authorization',
+    roles: 'None',
     filePath: 'webapp/app.js',
     notes: 'Adds internship to localStorage (if_internships).',
   },
@@ -351,9 +321,9 @@ Low: ${COUNTS.Low}
 
 Most Critical Risks
 
-1. **Hardcoded Admin Credentials & Client-Side Auth Bypass (\`SEC-001\`)** — Plaintext admin credentials (\`admin@pulseguard.com\` / \`admin123\`) are embedded in \`LoginScreen.kt\`, allowing anyone who decompiles the APK to gain administrative access.
-2. **Client-Side Role Trust Without Server Verification (\`SEC-002\`)** — \`webapp/app.js\` grants \`isAdmin: true\` solely from the email string and stores the user role in \`localStorage\`, enabling trivial privilege escalation.
-3. **Stored/DOM XSS & Unverified Firestore Writes (\`SEC-003\`, \`SEC-004\`)** — \`webapp/app.js\` interpolates untrusted strings into \`innerHTML\`, and \`InternshipRepository.kt\` writes to Firestore without version-controlled \`firestore.rules\`.
+1. **DOM XSS (\`SEC-003\`)** — \`webapp/app.js\` interpolates untrusted strings into \`innerHTML\`.
+2. **Unverified Firestore Writes (\`SEC-004\`)** — \`InternshipRepository.kt\` writes to Firestore without version-controlled \`firestore.rules\`.
+3. **External Configuration Exposure (\`SEC-005\`)** — Firebase configuration and API-key restrictions should be reviewed.
 
 Overall Security Score
 
@@ -392,7 +362,7 @@ ${SECURITY_SCORE}/100
 | Web Frontend | Static HTML5 / CSS3 / Vanilla JS | \`webapp/index.html\`, \`webapp/app.js\`, \`localStorage\` state |
 | Backend / API | **None in repo** (Retrofit contract + Firebase BaaS) | \`InternshipApiService.kt\` defines \`GET internships\`; Firebase Auth/Firestore used directly |
 | Authentication | Firebase Auth (Android) + Simulated Auth (Web) | Hardcoded admin check in \`LoginScreen.kt\` and \`webapp/app.js\` |
-| Authorization | Client-side role checks (\`isAdmin\`) | No \`firestore.rules\` in repo |
+| Authorization | Firebase Auth on Android; static demo has no privileged role | No \`firestore.rules\` in repo |
 | Networking | Retrofit 2.11.0 + OkHttp 4.12.0 | No certificate pinning configured |
 | Background Jobs | WorkManager (\`ScraperWorker.java\`) + FCM | Mocked random check (\`Math.random()\`) |
 

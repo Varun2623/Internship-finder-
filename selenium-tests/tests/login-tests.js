@@ -171,14 +171,16 @@ describe('Web Frontend Login - E2E Selenium Suite', function () {
       assert.strictEqual(profileName, 'PRIYA PATEL');
     });
 
-    it('TC-LOGIN-007: should login as admin and navigate to Admin Portal', async function () {
+    it('TC-LOGIN-007: should not grant Admin Portal access from an admin email', async function () {
       await openLoginScreen(driver);
       await fillLoginForm(driver, CONFIG.adminEmail, CONFIG.studentPassword);
       await submitLoginForm(driver);
 
-      await driver.wait(until.elementLocated(SELECTORS.adminScreen), CONFIG.timeoutMs);
-      const profileName = await driver.findElement(SELECTORS.navProfileName).getText();
-      assert.strictEqual(profileName, 'Portal Administrator');
+      await driver.wait(until.elementLocated(SELECTORS.homeScreen), CONFIG.timeoutMs);
+      const homeActive = await driver.findElements(SELECTORS.homeScreen);
+      assert.strictEqual(homeActive.length, 1);
+      const adminActive = await driver.findElements(SELECTORS.adminScreen);
+      assert.strictEqual(adminActive.length, 0);
     });
   });
 
@@ -227,23 +229,20 @@ describe('Web Frontend Login - E2E Selenium Suite', function () {
       assert.strictEqual(homeActive.length, 1);
     });
 
-    it('TC-LOGIN-012: should authenticate via Demo Admin button and open Admin Portal', async function () {
+    it('TC-LOGIN-012: should not expose the Demo Admin button', async function () {
       await openLoginScreen(driver);
-      await driver.findElement(SELECTORS.demoAdminBtn).click();
-
-      await driver.wait(until.elementLocated(SELECTORS.adminScreen), CONFIG.timeoutMs);
-      const adminActive = await driver.findElements(SELECTORS.adminScreen);
-      assert.strictEqual(adminActive.length, 1);
+      const demoAdminEls = await driver.findElements(SELECTORS.demoAdminBtn);
+      assert.strictEqual(demoAdminEls.length, 0);
     });
 
-    it('TC-LOGIN-013: should redirect non-admin user to auth screen when clicking Admin Portal', async function () {
+    it('TC-LOGIN-013: should block direct navigation to Admin Portal', async function () {
       await driver.get(CONFIG.baseUrl);
       const adminNav = await driver.wait(until.elementLocated(SELECTORS.adminNavItem), CONFIG.timeoutMs);
       await adminNav.click();
 
-      await driver.wait(until.elementLocated(SELECTORS.authScreen), CONFIG.timeoutMs);
-      const prefilledEmail = await driver.findElement(SELECTORS.emailInput).getAttribute('value');
-      assert.strictEqual(prefilledEmail, CONFIG.adminEmail);
+      await driver.wait(until.elementLocated(SELECTORS.homeScreen), CONFIG.timeoutMs);
+      const adminActive = await driver.findElements(SELECTORS.adminScreen);
+      assert.strictEqual(adminActive.length, 0);
     });
 
     it('TC-LOGIN-014: should render login form cleanly on mobile viewport (375x812)', async function () {

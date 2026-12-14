@@ -82,8 +82,7 @@ const AppState = {
     email: 'rajesh.kumar@example.com',
     college: 'Indian Institute of Technology',
     branch: 'Computer Science & Engineering',
-    yearOfStudy: '3rd Year',
-    isAdmin: false
+    yearOfStudy: '3rd Year'
   },
   internships: JSON.parse(localStorage.getItem('if_internships')) || SEED_INTERNSHIPS,
   applications: JSON.parse(localStorage.getItem('if_applications')) || [
@@ -102,6 +101,8 @@ const AppState = {
   theme: localStorage.getItem('if_theme') || 'dark',
   activeScreen: 'screen-home'
 };
+delete AppState.currentUser.isAdmin;
+AppState.currentUser.isAdmin = false;
 
 // Initialize Web App
 document.addEventListener('DOMContentLoaded', () => {
@@ -147,11 +148,10 @@ function setupNavigation() {
       e.preventDefault();
       const target = item.getAttribute('data-screen');
 
-      // Admin access check
-      if (target === 'screen-admin' && !AppState.currentUser.isAdmin) {
-        showToast('Admin login required to access Admin Portal', 'warning');
-        navigateToScreen('screen-auth');
-        document.getElementById('authIdInput').value = 'admin@pulseguard.com';
+      // The static demo has no server-side authorization. Keep the Admin Portal unavailable.
+      if (target === 'screen-admin') {
+        showToast('Admin Portal requires a verified server session', 'warning');
+        navigateToScreen('screen-home');
         return;
       }
 
@@ -215,32 +215,17 @@ function setupAuthHandlers() {
     loginForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const email = document.getElementById('authIdInput').value.trim();
-
-      if (email === 'admin@pulseguard.com' || email === 'admin@internshipfinder.com') {
-        AppState.currentUser = {
-          name: 'Portal Administrator',
-          email: email,
-          college: 'Admin Command Center',
-          branch: 'Operations',
-          yearOfStudy: 'Admin',
-          isAdmin: true
-        };
-        showToast('Logged in as Administrator');
-        updateUserUI();
-        navigateToScreen('screen-admin');
-      } else {
-        AppState.currentUser = {
-          name: email.split('@')[0].replace('.', ' ').toUpperCase(),
-          email: email,
-          college: 'Indian Institute of Technology',
-          branch: 'Computer Science',
-          yearOfStudy: '3rd Year',
-          isAdmin: false
-        };
-        showToast('Successfully logged in!');
-        updateUserUI();
-        navigateToScreen('screen-home');
-      }
+      AppState.currentUser = {
+        name: email.split('@')[0].replace('.', ' ').toUpperCase(),
+        email: email,
+        college: 'Indian Institute of Technology',
+        branch: 'Computer Science',
+        yearOfStudy: '3rd Year',
+        isAdmin: false
+      };
+      showToast('Successfully logged in!');
+      updateUserUI();
+      navigateToScreen('screen-home');
       persistData();
     });
   }
@@ -286,20 +271,7 @@ function setupAuthHandlers() {
 
   const demoAdminBtn = document.getElementById('btnDemoAdmin');
   if (demoAdminBtn) {
-    demoAdminBtn.addEventListener('click', () => {
-      AppState.currentUser = {
-        name: 'Portal Administrator',
-        email: 'admin@pulseguard.com',
-        college: 'System Operations',
-        branch: 'Management',
-        yearOfStudy: 'Admin',
-        isAdmin: true
-      };
-      showToast('Logged in as Demo Administrator');
-      updateUserUI();
-      navigateToScreen('screen-admin');
-      persistData();
-    });
+    demoAdminBtn.style.display = 'none';
   }
 }
 

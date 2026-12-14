@@ -34,9 +34,6 @@ fun AppNavigation(internshipViewModel: InternshipViewModel, authViewModel: AuthV
                     navController.navigate("main") {
                         popUpTo("login") { inclusive = true }
                     }
-                },
-                onAdminLogin = {
-                    navController.navigate("admin")
                 }
             )
         }
